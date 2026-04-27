@@ -1,0 +1,5 @@
+source: purchases is duckdb.table('data/amazon-purchases.csv') extend {
+  measure: row_count is count()
+}
+
+run: purchases -> { aggregate: row_count }

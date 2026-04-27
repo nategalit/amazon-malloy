@@ -1,0 +1,97 @@
+>>>markdown
+# Who Is the Amazon Health & Wellness Buyer?
+
+I started with a simple question: does Amazon health and wellness spending follow the demographic lines you'd expect? Do wealthier, more educated, older buyers dominate supplement and medication purchases?
+
+I had 1.85 million Amazon purchases from 5,027 households, linked to detailed demographic surveys. I expected clear patterns. What I found instead was a series of surprises.
+>>>malloy
+import '../models/amazon.malloy'
+
+-- First: what does the health & wellness landscape look like?
+run: purchases -> {
+  group_by: category
+  aggregate: total_orders
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: total_orders desc
+  limit: 15
+}
+>>>markdown
+## Surprise #1: Income barely predicts health spending
+
+I expected high-income households to dominate health and wellness purchases. Instead, the difference between the lowest and highest income brackets is less than 2 percentage points. Amazon's health aisle is remarkably democratic.
+>>>malloy
+import '../models/amazon.malloy'
+
+run: purchases -> {
+  group_by: survey.income
+  aggregate:
+    total_orders
+    health_orders is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' }
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+  order_by: health_pct desc
+}
+>>>markdown
+## Surprise #2: More education = less health spending (proportionally)
+
+This one stopped me. People with some high school or less dedicate 9.5% of their Amazon orders to health products. Graduate degree holders: 7.7%. The pattern runs completely backwards from what I expected.
+>>>malloy
+import '../models/amazon.malloy'
+
+run: purchases -> {
+  group_by: survey.education
+  aggregate:
+    total_orders
+    health_orders is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' }
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+  order_by: health_pct desc
+}
+>>>markdown
+## Surprise #3: Diabetes predicts almost nothing — until you look closer
+
+Households with diabetes buy health products at 8.048% of total orders. Households without: 8.049%. Virtually identical. But when I broke down which health categories diabetic buyers chose, a different picture emerged.
+>>>malloy
+import '../models/amazon.malloy'
+
+run: purchases -> {
+  group_by: survey.has_diabetes
+  aggregate:
+    unique_buyers
+    total_orders
+    health_orders is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' }
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+    avg_order_value
+}
+>>>malloy
+import '../models/amazon.malloy'
+
+-- Diabetic buyers over-index on medically serious categories
+run: purchases -> {
+  group_by: category
+  aggregate:
+    diabetic_orders is count() { where: survey.has_diabetes = 'Yes' }
+    non_diabetic_orders is count() { where: survey.has_diabetes = 'No' }
+    diabetic_pct is count() { where: survey.has_diabetes = 'Yes' } / count() * 100
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: diabetic_pct desc
+  limit: 12
+}
+>>>markdown
+## Surprise #4: "Health" means something completely different by age
+
+Young buyers (18-24) and older buyers (55-64) shop Amazon health at similar overall rates. But they are buying entirely different things — skincare vs. medications.
+>>>malloy
+import '../models/amazon.malloy'
+
+run: purchases -> {
+  group_by: category
+  aggregate:
+    young_orders is count() { where: survey.age = '18 - 24 years' }
+    older_orders is count() { where: survey.age = '55 - 64 years' }
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: older_orders desc
+  limit: 12
+}
+>>>markdown
+## The Takeaway
+
+Amazon's health and wellness aisle is not what it appears. The word "health" on Amazon means skincare to a 22-year-old, medications to a 60-year-old, and professional healthcare equipment to someone managing diabetes. Demographics predict *what kind* of health buyer you are — not *whether* you are one at all.

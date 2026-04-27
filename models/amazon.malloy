@@ -1,0 +1,110 @@
+source: purchases is duckdb.table('data/amazon-purchases.csv') extend {
+
+  join_one: survey is duckdb.table('data/survey.csv') extend {
+    dimension:
+      age is `Q-demos-age`
+      income is `Q-demos-income`
+      education is `Q-demos-education`
+      gender is `Q-demos-gender`
+      state is `Q-demos-state`
+      household_size is `Q-amazon-use-hh-size`
+      order_frequency is `Q-amazon-use-how-oft`
+      smokes_cigarettes is `Q-substance-use-cigarettes`
+      drinks_alcohol is `Q-substance-use-alcohol`
+      uses_marijuana is `Q-substance-use-marijuana`
+      has_diabetes is `Q-personal-diabetes`
+  } on `Survey ResponseID` = survey.`Survey ResponseID`
+
+  measure:
+    total_orders is count()
+    total_spend is sum(`Purchase Price Per Unit` * Quantity)
+    avg_order_value is avg(`Purchase Price Per Unit`)
+    unique_buyers is count(`Survey ResponseID`)
+
+  dimension:
+    category is Category
+    order_year is year(`Order Date`::timestamp)
+}
+
+run: purchases -> {
+  aggregate:
+    total_orders
+    total_spend
+    unique_buyers
+}
+
+run: purchases -> {
+  group_by: category
+  aggregate: total_orders
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: total_orders desc
+  limit: 15
+}
+
+run: purchases -> {
+  group_by: survey.income
+  aggregate:
+    total_orders
+    health_orders is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' }
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+  order_by: health_pct desc
+}
+
+run: purchases -> {
+  group_by: survey.education
+  aggregate:
+    total_orders
+    health_orders is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' }
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+  order_by: health_pct desc
+}
+
+run: purchases -> {
+  group_by: survey.has_diabetes
+  aggregate:
+    unique_buyers
+    total_orders
+    health_orders is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' }
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+    avg_order_value
+}
+
+run: purchases -> {
+  group_by: survey.age
+  aggregate:
+    health_pct is count() { where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL' } / count() * 100
+    avg_order_value
+    total_orders
+  order_by: health_pct desc
+}
+
+run: purchases -> {
+  group_by: category
+  aggregate:
+    diabetic_orders is count() { where: survey.has_diabetes = 'Yes' }
+    non_diabetic_orders is count() { where: survey.has_diabetes = 'No' }
+    diabetic_pct is count() { where: survey.has_diabetes = 'Yes' } / count() * 100
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: diabetic_pct desc
+  limit: 12
+}
+
+run: purchases -> {
+  group_by: category
+  aggregate:
+    low_ed_orders is count() { where: survey.education = 'Some high school or less' }
+    grad_orders is count() { where: survey.education = 'Graduate or professional degree (MA, MS, MBA, PhD, JD, MD, DDS, etc)' }
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: low_ed_orders desc
+  limit: 12
+}
+
+run: purchases -> {
+  group_by: category
+  aggregate:
+    young_orders is count() { where: survey.age = '18 - 24 years' }
+    older_orders is count() { where: survey.age = '55 - 64 years' }
+  where: category ~ r'HEALTH|VITAMIN|SUPPLEMENT|MEDICATION|SKIN|PERSONAL_CARE|BEAUTY|DENTAL'
+  order_by: older_orders desc
+  limit: 12
+}
